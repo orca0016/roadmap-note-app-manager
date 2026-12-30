@@ -16,6 +16,7 @@ export function Sheet({
   footer,
   full,
   right,
+  overlay = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -24,13 +25,14 @@ export function Sheet({
   footer?: ReactNode;
   full?: boolean;
   right?: ReactNode;
+  overlay?: boolean;
 }) {
   useBackClose(open, onClose);
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
   if (!open || !mounted) return null;
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex items-end justify-center">
+    <div className={cn("fixed inset-0 flex items-end justify-center", overlay ? "z-[90]" : "z-[60]")}>
       <div className="fade-in absolute inset-0 bg-black/55 backdrop-blur-[2px]" onClick={onClose} />
       <div
         className={cn(

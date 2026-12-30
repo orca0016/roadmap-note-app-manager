@@ -77,6 +77,7 @@ export function ReminderSheet({
 
   return (
     <Sheet
+      overlay
       open={open}
       onClose={onClose}
       title={reminder ? "ویرایش یادآور" : "یادآور جدید"}

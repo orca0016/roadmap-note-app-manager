@@ -1,5 +1,7 @@
 "use client";
 import { EditorContent, useEditor, type Editor } from "@tiptap/react";
+import { TextSelection } from "@tiptap/pm/state";
+import { Fragment } from "@tiptap/pm/model";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { toast } from "@/components/ui/kit";
@@ -185,9 +187,32 @@ export function RichEditor({
 
   const curDir = (e.getAttributes("paragraph").dir ?? e.getAttributes("heading").dir ?? dir) as string;
 
+  const placeCaret = (event: React.MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
+    const view = e.view;
+    const last = view.dom.lastElementChild as HTMLElement | null;
+    if (!last) { view.focus(); return; }
+    const rect = last.getBoundingClientRect();
+    if (event.clientY <= rect.bottom) {
+      if (!e.isFocused) view.focus();
+      return;
+    }
+    const style = window.getComputedStyle(last);
+    const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.85 || 28;
+    const count = Math.max(1, Math.min(100, Math.floor((event.clientY - rect.bottom) / line) + 1));
+    const paragraph = e.schema.nodes.paragraph;
+    if (!paragraph) return;
+    const end = e.state.doc.content.size;
+    const blanks = Fragment.fromArray(Array.from({ length: count }, () => paragraph.create()));
+    const tr = e.state.tr.insert(end, blanks);
+    tr.setSelection(TextSelection.near(tr.doc.resolve(end + blanks.size - 1), -1));
+    view.dispatch(tr.scrollIntoView());
+    view.focus();
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div ref={scrollRef} className="rte-scroll min-h-0 flex-1 overflow-y-auto px-1 pt-1" onClick={() => !e.isFocused && e.commands.focus()}>
+      <div ref={scrollRef} className="rte-scroll min-h-0 flex-1 overflow-y-auto px-1 pt-1" onClick={placeCaret}>
         <EditorContent editor={editor} />
       </div>
 
