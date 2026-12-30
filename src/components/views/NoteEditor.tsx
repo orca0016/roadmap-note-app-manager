@@ -62,7 +62,7 @@ export function NoteEditor({ noteId, onBack }: { noteId: string; onBack: () => v
   const bd = boards.find((b) => b.id === pickBoard);
 
   return (
-    <div className="bg-bg fixed inset-0 z-40 flex flex-col">
+    <div className="keyboard-viewport bg-bg fixed inset-0 z-40 flex flex-col">
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <button
           className="icon-btn"

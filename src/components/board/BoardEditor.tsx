@@ -56,7 +56,16 @@ type Snap = { nodes: StepNode[]; edges: FlowEdge[] };
 function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string; onBack: () => void }) {
   const boardId = board.id;
   const live = useApp((s) => s.boards.find((b) => b.id === boardId)) ?? board;
-  const { settings, setSettings, saveBoard, removeBoard, duplicateBoard, reminders, removeReminder, notes, updateNote } = useApp();
+  const settings = useApp((s) => s.settings);
+  const setSettings = useApp((s) => s.setSettings);
+  const saveBoard = useApp((s) => s.saveBoard);
+  const removeBoard = useApp((s) => s.removeBoard);
+  const duplicateBoard = useApp((s) => s.duplicateBoard);
+  const reminders = useApp((s) => s.reminders);
+  const removeReminder = useApp((s) => s.removeReminder);
+  const notes = useApp((s) => s.notes);
+  const updateNote = useApp((s) => s.updateNote);
+  const [moving, setMoving] = useState(false);
   const push = useNav((s) => s.push);
   const rf = useReactFlow<StepNode, FlowEdge>();
 
@@ -142,7 +151,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
     [reminders, boardId]
   );
   const displayNodes = useMemo(
-    () => nodes.map((n) => (nodeReminderIds.has(n.id) ? { ...n, data: { ...n.data, hasReminder: true } } : n)),
+    () => nodeReminderIds.size ? nodes.map((n) => (nodeReminderIds.has(n.id) ? { ...n, data: { ...n.data, hasReminder: true } } : n)) : nodes,
     [nodes, nodeReminderIds]
   );
   const selNode = nodes.find((n) => n.selected) ?? null;
@@ -392,7 +401,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
       </div>
 
       {/* canvas */}
-      <div className="relative min-h-0 flex-1" dir="ltr">
+      <div className={cn("board-canvas relative min-h-0 flex-1", moving && "board-moving")} dir="ltr">
         <ReactFlow<StepNode, FlowEdge>
           nodes={displayNodes}
           edges={edges}
@@ -411,7 +420,12 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
           isValidConnection={isValidConnection}
           connectionMode={ConnectionMode.Loose}
           connectionRadius={32}
-          snapToGrid={settings.snapGrid}
+          snapToGrid={false}
+          panOnDrag
+          panOnScroll
+          zoomOnScroll={false}
+          zoomOnPinch
+          onlyRenderVisibleElements={nodes.length > 150}
           snapGrid={[20, 20]}
           minZoom={0.15}
           maxZoom={2.5}
@@ -424,12 +438,22 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
           selectNodesOnDrag={false}
           deleteKeyCode={null}
           zoomOnDoubleClick={false}
-          onNodeDragStart={() => snapshot()}
+          onNodeDragStart={() => { snapshot(); setMoving(true); }}
+          onNodeDragStop={(_, node, dragged) => {
+            setMoving(false);
+            if (settings.snapGrid) {
+              const ids = new Set((dragged.length ? dragged : [node]).map((n) => n.id));
+              setNodes((ns) => ns.map((n) => ids.has(n.id) ? { ...n, position: snapPos(n.position) } : n));
+              schedule();
+            }
+          }}
+          onMoveStart={() => setMoving(true)}
           onNodeClick={(_, n) => {
             if (selRef.current === n.id) setOpenId(n.id);
           }}
           onNodeDoubleClick={(_, n) => setOpenId(n.id)}
           onMoveEnd={(_, v) => {
+            setMoving(false);
             viewportRef.current = v;
             schedule();
           }}

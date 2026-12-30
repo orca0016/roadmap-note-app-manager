@@ -86,6 +86,7 @@ export function RichEditor({
   autofocus?: boolean;
   toolbarOffset?: boolean;
 }) {
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [panel, setPanel] = useState<PanelId>(null);
   const [drawOpen, setDrawOpen] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -111,6 +112,37 @@ export function RichEditor({
     editor.on("selectionUpdate", h);
     return () => {
       editor.off("selectionUpdate", h);
+    };
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor) return;
+    let frame = 0;
+    const reveal = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        if (!editor.isFocused || !scrollRef.current) return;
+        try {
+          const box = scrollRef.current;
+          const caret = editor.view.coordsAtPos(editor.state.selection.head);
+          const rect = box.getBoundingClientRect();
+          if (caret.bottom > rect.bottom - 20) box.scrollTop += caret.bottom - rect.bottom + 24;
+          else if (caret.top < rect.top + 12) box.scrollTop -= rect.top + 16 - caret.top;
+        } catch { /* selection may be changing */ }
+      });
+    };
+    editor.on("selectionUpdate", reveal);
+    editor.on("transaction", reveal);
+    editor.on("focus", reveal);
+    window.visualViewport?.addEventListener("resize", reveal);
+    window.addEventListener("resize", reveal);
+    return () => {
+      cancelAnimationFrame(frame);
+      editor.off("selectionUpdate", reveal);
+      editor.off("transaction", reveal);
+      editor.off("focus", reveal);
+      window.visualViewport?.removeEventListener("resize", reveal);
+      window.removeEventListener("resize", reveal);
     };
   }, [editor]);
 
@@ -154,7 +186,7 @@ export function RichEditor({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="min-h-0 flex-1 overflow-y-auto px-1 pt-1" onClick={() => !e.isFocused && e.commands.focus()}>
+      <div ref={scrollRef} className="rte-scroll min-h-0 flex-1 overflow-y-auto px-1 pt-1" onClick={() => !e.isFocused && e.commands.focus()}>
         <EditorContent editor={editor} />
       </div>
 
@@ -179,7 +211,7 @@ export function RichEditor({
 
       {/* panels */}
       {panel && (
-        <div className="bg-surface border-line pop-in max-h-[45dvh] overflow-y-auto border-t px-3 pt-3 pb-1">
+        <div className="editor-panel bg-surface border-line pop-in shrink-0 overflow-y-auto border-t px-3 pt-3 pb-1">
           {panel === "text" && (
             <>
               <PanelRow title="فونت">
@@ -398,6 +430,7 @@ export function RichEditor({
           toolbarOffset && "pb-3"
         )}
         dir="rtl"
+        onPointerDown={(ev) => { if ((ev.target as HTMLElement).closest("button")) ev.preventDefault(); }}
       >
         <Btn icon="undo" disabled={!e.can().undo()} onClick={() => e.chain().focus().undo().run()} />
         <Btn icon="redo" disabled={!e.can().redo()} onClick={() => e.chain().focus().redo().run()} />

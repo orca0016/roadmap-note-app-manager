@@ -25,6 +25,8 @@
 
         </activity>
 
+        <activity android:name=".QuickNoteImageActivity" android:exported="false" android:excludeFromRecents="true" android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <service
             android:name=".BubbleService"
             android:exported="false"

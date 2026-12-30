@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useRef } from "react";
+import { useVisualViewport } from "@/lib/viewport";
+import { importBubbleEdits, syncBubbleSnapshot } from "@/lib/bubbleSync";
 import BoardEditor from "@/components/board/BoardEditor";
 import { BottomNav } from "@/components/BottomNav";
 import { ConfirmHost, Toaster, toast } from "@/components/ui/kit";
@@ -22,6 +24,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 async function importQuickNotes() {
   if (!isAndroid()) return;
   try {
+    await importBubbleEdits();
     const { notes } = await FloatingBubble.drainPending();
     if (!notes.length) return;
     for (const n of notes) {
@@ -45,7 +48,8 @@ async function syncBubble() {
   try {
     const { granted } = await FloatingBubble.hasPermission();
     if (!granted) return;
-    const { running } = await FloatingBubble.isRunning();
+    const { running, dismissed } = await FloatingBubble.isRunning();
+    if (dismissed) { useApp.getState().setSettings({ bubbleEnabled: false }); return; }
     if (!running) await FloatingBubble.start();
   } catch {
     /* ignore */
@@ -53,9 +57,18 @@ async function syncBubble() {
 }
 
 export default function AppShell() {
+  useVisualViewport();
   const ready = useApp((s) => s.ready);
   const settings = useApp((s) => s.settings);
+  const notes = useApp((s) => s.notes);
+  const notebooks = useApp((s) => s.notebooks);
   const stack = useNav((s) => s.stack);
+
+  useEffect(() => {
+    if (!ready || !isAndroid() || !settings.bubbleEnabled) return;
+    const timer = setTimeout(() => { void syncBubbleSnapshot().catch(() => {}); }, 800);
+    return () => clearTimeout(timer);
+  }, [ready, notes, notebooks, settings.bubbleEnabled]);
 
   // boot
   useEffect(() => {
@@ -119,7 +132,7 @@ export default function AppShell() {
       void syncBubble();
     }).then((o) => (off2 = o));
     if (isAndroid()) {
-      void FloatingBubble.addListener("quickNote", () => void importQuickNotes()).then((h) => (off3 = () => void h.remove()));
+      void FloatingBubble.addListener("quickNote", () => { void importQuickNotes(); void syncBubble(); }).then((h) => (off3 = () => void h.remove()));
     }
     return () => {
       off1?.();

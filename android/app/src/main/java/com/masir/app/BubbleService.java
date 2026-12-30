@@ -1,420 +1,183 @@
 package com.masir.app;
 
-import android.app.Notification;
-import android.app.NotificationChannel;
-import android.app.NotificationManager;
-import android.app.PendingIntent;
-import android.app.Service;
-import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
+import android.app.*;
+import android.content.*;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
-import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.os.Build;
-import android.os.IBinder;
+import android.os.*;
 import android.provider.Settings;
-import android.text.InputType;
-import android.view.Gravity;
-import android.view.KeyEvent;
-import android.view.MotionEvent;
-import android.view.View;
-import android.view.WindowManager;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.Toast;
-
+import android.view.*;
+import android.webkit.*;
+import android.widget.*;
 import androidx.core.app.NotificationCompat;
-
-import org.json.JSONArray;
+import java.lang.ref.WeakReference;
 import org.json.JSONObject;
 
-/**
- * Foreground service that shows a draggable floating bubble above all apps.
- * Tapping the bubble opens a small native quick-note panel. Notes are stored
- * in SharedPreferences and imported by the web app when it is opened.
- */
 public class BubbleService extends Service {
-
-    public static final String ACTION_STOP = "com.masir.app.STOP_BUBBLE";
-    static final String PREFS = "masir_bubble";
-    static final String KEY_PENDING = "pending";
-    static final String CHANNEL_ID = "masir_bubble_channel";
-    static final int NOTIF_ID = 4101;
-
-    static volatile boolean running = false;
-
+    public static final String ACTION_STOP="com.masir.app.STOP_BUBBLE";
+    static final String PREFS="masir_bubble", KEY_PENDING="pending", CHANNEL_ID="masir_bubble_channel";
+    static final int NOTIF_ID=4101;
+    static volatile boolean running=false;
+    static WeakReference<BubbleService> instance=new WeakReference<>(null);
     private WindowManager wm;
-    private FrameLayout bubbleView;
-    private WindowManager.LayoutParams bubbleParams;
-    private FrameLayout panelView;
-    private EditText input;
+    private FrameLayout bubble, target, panel;
+    private TextView bubbleIcon;
+    private WebView web;
+    private WindowManager.LayoutParams bp;
+    private final Handler h=new Handler(Looper.getMainLooper());
+    private boolean docked, dockLeft, targetVisible;
 
-    @Override
-    public IBinder onBind(Intent intent) {
-        return null;
-    }
-
-    @Override
-    public int onStartCommand(Intent intent, int flags, int startId) {
-        if (intent != null && ACTION_STOP.equals(intent.getAction())) {
-            stopForeground(true);
-            stopSelf();
-            return START_NOT_STICKY;
+    @Override public IBinder onBind(Intent i){return null;}
+    @Override public int onStartCommand(Intent i,int flags,int startId){
+        if(i!=null && ACTION_STOP.equals(i.getAction())){
+            getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("dismissed",true).apply();
+            FloatingBubblePlugin.notifyDismissed();stopForeground(true);stopSelf();return START_NOT_STICKY;
         }
-
         createChannel();
-        Notification n = buildNotification();
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        } else {
-            startForeground(NOTIF_ID, n);
-        }
-
-        if (!Settings.canDrawOverlays(this)) {
-            stopSelf();
-            return START_NOT_STICKY;
-        }
-
-        wm = (WindowManager) getSystemService(Context.WINDOW_SERVICE);
-        if (bubbleView == null) {
-            showBubble();
-        }
-        running = true;
-        return START_STICKY;
+        if(Build.VERSION.SDK_INT>=34)startForeground(NOTIF_ID,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+        else startForeground(NOTIF_ID,notification());
+        if(!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
+        wm=(WindowManager)getSystemService(WINDOW_SERVICE);instance=new WeakReference<>(this);
+        if(bubble==null)showBubble();
+        running=true;return START_STICKY;
     }
-
-    private void createChannel() {
-        if (Build.VERSION.SDK_INT >= 26) {
-            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
-                NotificationChannel ch = new NotificationChannel(
-                        CHANNEL_ID, "حباب یادداشت سریع", NotificationManager.IMPORTANCE_MIN);
-                ch.setShowBadge(false);
-                nm.createNotificationChannel(ch);
-            }
+    private void createChannel(){
+        if(Build.VERSION.SDK_INT>=26){
+            NotificationManager m=(NotificationManager)getSystemService(NOTIFICATION_SERVICE);
+            if(m.getNotificationChannel(CHANNEL_ID)==null)m.createNotificationChannel(new NotificationChannel(CHANNEL_ID,"حباب یادداشت سریع",NotificationManager.IMPORTANCE_MIN));
         }
     }
-
-    private Notification buildNotification() {
-        Intent open = new Intent(this, MainActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        int piFlags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
-        PendingIntent openPi = PendingIntent.getActivity(this, 0, open, piFlags);
-
-        Intent stop = new Intent(this, BubbleService.class);
-        stop.setAction(ACTION_STOP);
-        PendingIntent stopPi = PendingIntent.getService(this, 1, stop, piFlags);
-
-        return new NotificationCompat.Builder(this, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_notify)
-                .setContentTitle("حباب یادداشت سریع فعال است")
-                .setContentText("برای نوشتن سریع روی دایره شناور بزنید")
-                .setContentIntent(openPi)
-                .setOngoing(true)
-                .setPriority(NotificationCompat.PRIORITY_MIN)
-                .addAction(0, "خاموش کردن", stopPi)
-                .build();
+    private Notification notification(){
+        int flags=PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE;
+        Intent open=new Intent(this,MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent stop=new Intent(this,BubbleService.class).setAction(ACTION_STOP);
+        return new NotificationCompat.Builder(this,CHANNEL_ID).setSmallIcon(R.drawable.ic_stat_notify)
+            .setContentTitle("حباب یادداشت سریع فعال است").setContentText("برای یادداشت بزنید یا برای بستن بکشید")
+            .setContentIntent(PendingIntent.getActivity(this,0,open,flags)).setOngoing(true)
+            .addAction(0,"خاموش کردن",PendingIntent.getService(this,1,stop,flags)).build();
     }
-
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
+    private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
+    private int width(){return getResources().getDisplayMetrics().widthPixels;}
+    private int height(){return getResources().getDisplayMetrics().heightPixels;}
+    private int type(){return Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE;}
+    private GradientDrawable circle(int a,int b){
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});
+        d.setShape(GradientDrawable.OVAL);d.setStroke(dp(1),0x66ffffff);return d;
     }
-
-    private int overlayType() {
-        return Build.VERSION.SDK_INT >= 26
-                ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-                : WindowManager.LayoutParams.TYPE_PHONE;
+    private WindowManager.LayoutParams overlay(int w,int h,int flags){
+        WindowManager.LayoutParams p=new WindowManager.LayoutParams(w,h,type(),flags,PixelFormat.TRANSLUCENT);
+        p.gravity=Gravity.TOP|Gravity.LEFT;return p;
     }
-
-    // ---------------------------------------------------------------- bubble
-
-    private void showBubble() {
-        final int size = dp(56);
-
-        bubbleView = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR, new int[]{0xFF8B6CFF, 0xFF3F7BFF});
-        bg.setShape(GradientDrawable.OVAL);
-        bg.setStroke(dp(2), 0x66FFFFFF);
-        bubbleView.setBackground(bg);
-
-        TextView icon = new TextView(this);
-        icon.setText("✎");
-        icon.setTextColor(Color.WHITE);
-        icon.setTextSize(24);
-        icon.setGravity(Gravity.CENTER);
-        bubbleView.addView(icon, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-        bubbleParams = new WindowManager.LayoutParams(
-                size, size, overlayType(),
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
-                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
-                PixelFormat.TRANSLUCENT);
-        bubbleParams.gravity = Gravity.TOP | Gravity.START;
-        bubbleParams.x = getResources().getDisplayMetrics().widthPixels - size - dp(8);
-        bubbleParams.y = dp(220);
-
-        bubbleView.setOnTouchListener(new View.OnTouchListener() {
-            private int startX;
-            private int startY;
-            private float touchX;
-            private float touchY;
-            private boolean moved;
-
-            @Override
-            public boolean onTouch(View v, MotionEvent e) {
-                switch (e.getActionMasked()) {
+    private void updateBubble(){try{if(bubble!=null)wm.updateViewLayout(bubble,bp);}catch(Exception ignored){}}
+    private void undock(){
+        if(!docked)return;
+        docked=false;bp.width=dp(56);bp.x=dockLeft?0:Math.max(0,width()-dp(56));
+        bubbleIcon.setTranslationX(0);updateBubble();
+    }
+    private void dock(){
+        dockLeft=bp.x+dp(28)<width()/2;docked=true;
+        bp.width=dp(34);bp.x=dockLeft?0:Math.max(0,width()-dp(34));
+        bp.y=Math.max(dp(20),Math.min(bp.y,height()-dp(90)));
+        bubbleIcon.setTranslationX(dockLeft?-dp(22):0);updateBubble();
+    }
+    private void showBubble(){
+        bubble=new FrameLayout(this);bubble.setClipChildren(true);
+        bubbleIcon=new TextView(this);bubbleIcon.setText("✎");bubbleIcon.setTextSize(25);bubbleIcon.setTextColor(Color.WHITE);
+        bubbleIcon.setGravity(Gravity.CENTER);bubbleIcon.setBackground(circle(0xff9a78ff,0xff3f7bff));
+        bubble.addView(bubbleIcon,new FrameLayout.LayoutParams(dp(56),dp(56)));
+        bubble.setContentDescription("یادداشت سریع");
+        bp=overlay(dp(56),dp(56),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        bp.x=width()-dp(56);bp.y=dp(220);
+        bubble.setOnTouchListener(new View.OnTouchListener(){
+            float x,y;int sx,sy;boolean moved,held;
+            final Runnable hold=()->{held=true;showTarget();};
+            public boolean onTouch(View v,MotionEvent e){
+                switch(e.getActionMasked()){
                     case MotionEvent.ACTION_DOWN:
-                        startX = bubbleParams.x;
-                        startY = bubbleParams.y;
-                        touchX = e.getRawX();
-                        touchY = e.getRawY();
-                        moved = false;
-                        return true;
+                        undock();x=e.getRawX();y=e.getRawY();sx=bp.x;sy=bp.y;moved=false;held=false;
+                        h.postDelayed(hold,450);return true;
                     case MotionEvent.ACTION_MOVE:
-                        float dx = e.getRawX() - touchX;
-                        float dy = e.getRawY() - touchY;
-                        if (Math.abs(dx) > dp(6) || Math.abs(dy) > dp(6)) {
-                            moved = true;
-                        }
-                        if (moved) {
-                            bubbleParams.x = startX + (int) dx;
-                            bubbleParams.y = startY + (int) dy;
-                            try {
-                                wm.updateViewLayout(bubbleView, bubbleParams);
-                            } catch (Exception ignored) {
-                            }
-                        }
+                        float dx=e.getRawX()-x,dy=e.getRawY()-y;
+                        if(Math.max(Math.abs(dx),Math.abs(dy))>dp(5)){moved=true;h.removeCallbacks(hold);showTarget();}
+                        if(moved){bp.x=Math.max(0,Math.min(width()-dp(56),sx+(int)dx));bp.y=Math.max(0,Math.min(height()-dp(56),sy+(int)dy));updateBubble();
+                            if(target!=null)target.setScaleX(overTarget(e.getRawX(),e.getRawY())?1.2f:1f);}
                         return true;
                     case MotionEvent.ACTION_UP:
-                        if (!moved) {
-                            showPanel();
-                        } else {
-                            snapToEdge(size);
-                        }
+                        h.removeCallbacks(hold);
+                        boolean remove=targetVisible && overTarget(e.getRawX(),e.getRawY());hideTarget();
+                        if(remove){getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("dismissed",true).apply();
+                            FloatingBubblePlugin.notifyDismissed();stopForeground(true);stopSelf();}
+                        else {dock();if(!moved&&!held)showPanel();}
                         return true;
-                    default:
-                        return false;
-                }
+                    case MotionEvent.ACTION_CANCEL:h.removeCallbacks(hold);hideTarget();dock();return true;
+                }return true;
             }
         });
-
-        try {
-            wm.addView(bubbleView, bubbleParams);
-        } catch (Exception ex) {
-            stopSelf();
-        }
+        try{wm.addView(bubble,bp);dock();}catch(Exception e){stopSelf();}
     }
-
-    private void snapToEdge(int size) {
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        int screenH = getResources().getDisplayMetrics().heightPixels;
-        int centerX = bubbleParams.x + size / 2;
-        bubbleParams.x = centerX < screenW / 2 ? dp(4) : screenW - size - dp(4);
-        if (bubbleParams.y < dp(24)) bubbleParams.y = dp(24);
-        if (bubbleParams.y > screenH - size - dp(48)) bubbleParams.y = screenH - size - dp(48);
-        try {
-            wm.updateViewLayout(bubbleView, bubbleParams);
-        } catch (Exception ignored) {
-        }
+    private boolean overTarget(float x,float y){return Math.abs(x-width()/2f)<dp(50)&&y>height()-dp(115);}
+    private void showTarget(){
+        if(targetVisible||wm==null)return;
+        target=new FrameLayout(this);TextView x=new TextView(this);x.setText("×");x.setTextSize(32);x.setTextColor(Color.WHITE);
+        x.setGravity(Gravity.CENTER);x.setBackground(circle(0xfffa657a,0xffc42c4d));
+        target.addView(x,new FrameLayout.LayoutParams(dp(58),dp(58)));
+        WindowManager.LayoutParams p=overlay(dp(58),dp(58),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        p.x=(width()-dp(58))/2;p.y=height()-dp(90);
+        try{wm.addView(target,p);targetVisible=true;}catch(Exception ignored){target=null;}
     }
-
-    // ----------------------------------------------------------------- panel
-
-    private void showPanel() {
-        if (panelView != null) return;
-
-        panelView = new FrameLayout(this) {
-            @Override
-            public boolean dispatchKeyEvent(KeyEvent event) {
-                if (event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
-                    if (event.getAction() == KeyEvent.ACTION_UP) hidePanel();
-                    return true;
-                }
-                return super.dispatchKeyEvent(event);
-            }
-        };
-        panelView.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        panelView.setBackgroundColor(0x99000000);
-        panelView.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hidePanel();
+    private void hideTarget(){if(target!=null)try{wm.removeView(target);}catch(Exception ignored){}target=null;targetVisible=false;}
+    private void showPanel(){
+        if(panel!=null)return;
+        panel=new FrameLayout(this);panel.setBackgroundColor(0x88000000);
+        web=new WebView(this);web.setBackgroundColor(Color.TRANSPARENT);
+        WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);settings.setAllowFileAccessFromFileURLs(false);settings.setAllowUniversalAccessFromFileURLs(false);
+        web.setWebViewClient(new WebViewClient(){
+            @Override public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest r){return true;}
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v,WebResourceRequest r){
+                String u=r.getUrl().toString();
+                if(u.startsWith("file:///android_asset/quick-note.html")||u.startsWith("data:"))return null;
+                return new WebResourceResponse("text/plain","utf-8",new java.io.ByteArrayInputStream(new byte[0]));
             }
         });
-
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(16), dp(16), dp(16), dp(16));
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(0xFF181A2E);
-        cardBg.setCornerRadius(dp(22));
-        cardBg.setStroke(dp(1), 0x33FFFFFF);
-        card.setBackground(cardBg);
-        card.setClickable(true); // swallow clicks so the backdrop doesn't close
-
-        TextView title = new TextView(this);
-        title.setText("✎  یادداشت سریع");
-        title.setTextColor(Color.WHITE);
-        title.setTextSize(17);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        card.addView(title, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-
-        input = new EditText(this);
-        input.setHint("هر چیزی که به ذهنت می‌رسد بنویس...");
-        input.setHintTextColor(0x88FFFFFF);
-        input.setTextColor(Color.WHITE);
-        input.setTextSize(16);
-        input.setMinLines(5);
-        input.setMaxLines(10);
-        input.setGravity(Gravity.TOP | Gravity.START);
-        input.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        input.setInputType(InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        input.setPadding(dp(12), dp(12), dp(12), dp(12));
-        GradientDrawable inBg = new GradientDrawable();
-        inBg.setColor(0xFF23253F);
-        inBg.setCornerRadius(dp(14));
-        input.setBackground(inBg);
-        LinearLayout.LayoutParams inLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        inLp.topMargin = dp(12);
-        card.addView(input, inLp);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        rowLp.topMargin = dp(12);
-
-        TextView save = makeButton("ذخیره", 0xFF7C5CFF, Color.WHITE);
-        save.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                saveNote();
-            }
+        web.addJavascriptInterface(new Bridge(),"Masir");
+        web.setOnKeyListener((v,key,e)->{if(key==KeyEvent.KEYCODE_BACK){if(e.getAction()==KeyEvent.ACTION_UP)web.evaluateJavascript("requestClose()",null);return true;}return false;});
+        panel.addView(web,new FrameLayout.LayoutParams(-1,-1));
+        WindowManager.LayoutParams p=overlay(-1,-1,WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        p.softInputMode=WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE|WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN;
+        try{wm.addView(panel,p);bubble.setVisibility(View.GONE);web.loadUrl("file:///android_asset/quick-note.html");}
+        catch(Exception e){hidePanel();}
+    }
+    public class Bridge {
+        @JavascriptInterface public String state(){return BubbleNotes.state(BubbleService.this).toString();}
+        @JavascriptInterface public String load(String id){return BubbleNotes.note(BubbleService.this,id).toString();}
+        @JavascriptInterface public void close(){h.post(()->hidePanel());}
+        @JavascriptInterface public void image(){h.post(()->{
+            try{if(panel!=null)panel.setVisibility(View.GONE);startActivity(new Intent(BubbleService.this,QuickNoteImageActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}
+            catch(Exception e){if(panel!=null)panel.setVisibility(View.VISIBLE);Toast.makeText(BubbleService.this,"انتخاب عکس ممکن نشد",Toast.LENGTH_SHORT).show();}
+        });}
+        @JavascriptInterface public void save(String json){h.post(()->{
+            try{BubbleNotes.save(BubbleService.this,new JSONObject(json));FloatingBubblePlugin.notifyNewNote();
+                Toast.makeText(BubbleService.this,"یادداشت ذخیره شد",Toast.LENGTH_SHORT).show();hidePanel();}
+            catch(Exception e){if(web!=null)web.evaluateJavascript("saveFailed()",null);}
+        });}
+    }
+    static void deliverImage(String data){
+        BubbleService s=instance.get();if(s!=null)s.h.post(()->{
+            if(s.panel!=null)s.panel.setVisibility(View.VISIBLE);
+            if(s.web!=null && data!=null)s.web.evaluateJavascript("addImage("+JSONObject.quote(data)+")",null);
         });
-        TextView cancel = makeButton("بستن", 0xFF2A2C48, 0xCCFFFFFF);
-        cancel.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                hidePanel();
-            }
-        });
-        LinearLayout.LayoutParams b1 = new LinearLayout.LayoutParams(0, dp(46), 2f);
-        LinearLayout.LayoutParams b2 = new LinearLayout.LayoutParams(0, dp(46), 1f);
-        b2.setMarginStart(dp(8));
-        row.addView(save, b1);
-        row.addView(cancel, b2);
-        card.addView(row, rowLp);
-
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-        cardLp.gravity = Gravity.TOP;
-        cardLp.setMargins(dp(16), dp(72), dp(16), 0);
-        panelView.addView(card, cardLp);
-
-        WindowManager.LayoutParams p = new WindowManager.LayoutParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                overlayType(),
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-                        | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT);
-        p.gravity = Gravity.TOP | Gravity.START;
-        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
-                | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN;
-
-        try {
-            wm.addView(panelView, p);
-            bubbleView.setVisibility(View.GONE);
-            input.requestFocus();
-            input.postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    if (input == null) return;
-                    InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                    if (imm != null) imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-                }
-            }, 150);
-        } catch (Exception ex) {
-            panelView = null;
-            input = null;
-        }
     }
-
-    private TextView makeButton(String label, int bgColor, int textColor) {
-        TextView b = new TextView(this);
-        b.setText(label);
-        b.setTextColor(textColor);
-        b.setTextSize(15);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
-        b.setGravity(Gravity.CENTER);
-        GradientDrawable d = new GradientDrawable();
-        d.setColor(bgColor);
-        d.setCornerRadius(dp(14));
-        b.setBackground(d);
-        return b;
+    private void hidePanel(){
+        if(panel!=null){try{wm.removeView(panel);}catch(Exception ignored){} panel=null;}
+        if(web!=null){web.removeJavascriptInterface("Masir");if(web.getParent() instanceof ViewGroup)((ViewGroup)web.getParent()).removeView(web);web.destroy();web=null;}
+        if(bubble!=null)bubble.setVisibility(View.VISIBLE);
     }
-
-    private void hidePanel() {
-        if (panelView != null) {
-            try {
-                InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
-                if (imm != null && input != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
-                wm.removeView(panelView);
-            } catch (Exception ignored) {
-            }
-            panelView = null;
-            input = null;
-        }
-        if (bubbleView != null) bubbleView.setVisibility(View.VISIBLE);
-    }
-
-    private void saveNote() {
-        String text = input != null ? input.getText().toString().trim() : "";
-        if (text.length() == 0) {
-            hidePanel();
-            return;
-        }
-        try {
-            SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-            JSONArray arr = new JSONArray(sp.getString(KEY_PENDING, "[]"));
-            JSONObject o = new JSONObject();
-            o.put("text", text);
-            o.put("ts", System.currentTimeMillis());
-            arr.put(o);
-            sp.edit().putString(KEY_PENDING, arr.toString()).apply();
-            Toast.makeText(this, "یادداشت ذخیره شد ✓", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "ذخیره نشد", Toast.LENGTH_SHORT).show();
-        }
-        FloatingBubblePlugin.notifyNewNote();
-        hidePanel();
-    }
-
-    @Override
-    public void onDestroy() {
-        running = false;
-        try {
-            if (panelView != null) wm.removeView(panelView);
-        } catch (Exception ignored) {
-        }
-        try {
-            if (bubbleView != null) wm.removeView(bubbleView);
-        } catch (Exception ignored) {
-        }
-        panelView = null;
-        bubbleView = null;
-        super.onDestroy();
+    @Override public void onDestroy(){
+        running=false;instance.clear();h.removeCallbacksAndMessages(null);hideTarget();hidePanel();
+        if(bubble!=null)try{wm.removeView(bubble);}catch(Exception ignored){}
+        bubble=null;super.onDestroy();
     }
 }

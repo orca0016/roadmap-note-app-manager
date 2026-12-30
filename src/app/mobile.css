@@ -1,0 +1,34 @@
+.keyboard-viewport {
+  top: var(--visible-top, 0px) !important;
+  bottom: auto !important;
+  height: var(--visible-height, 100dvh) !important;
+  overflow: hidden;
+}
+.keyboard-viewport .rte-scroll {
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  scroll-padding-block: 16px;
+  -webkit-overflow-scrolling: touch;
+}
+.editor-panel { max-height: min(32%, 260px); }
+.keyboard-viewport .no-scrollbar {
+  overscroll-behavior-x: contain;
+}
+.board-canvas .react-flow__pane,
+.board-canvas .react-flow__viewport { touch-action: none; }
+.board-moving .step-node,
+.board-moving .step-node .diamond,
+.board-moving .react-flow__edge-path,
+.board-moving .step-handle {
+  animation: none !important;
+  transition: none !important;
+}
+.board-moving .step-node {
+  box-shadow: none !important;
+}
+.board-moving .step-node .diamond { filter: none !important; }
+.board-moving .react-flow__viewport { will-change: transform; }
+@media (pointer: coarse) {
+  .board-canvas .step-node { box-shadow: none; }
+  .board-canvas .react-flow__controls { box-shadow: none; }
+}

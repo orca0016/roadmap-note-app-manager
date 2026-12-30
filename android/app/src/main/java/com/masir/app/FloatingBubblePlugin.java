@@ -36,6 +36,32 @@ public class FloatingBubblePlugin extends Plugin {
         }
     }
 
+    static void notifyDismissed() { notifyNewNote(); }
+
+    @PluginMethod
+    public void syncSnapshot(PluginCall call) {
+        try {
+            BubbleNotes.sync(getContext(), call.getArray("notes", new JSArray()),
+                call.getArray("ids", new JSArray()), call.getArray("books", new JSArray()));
+            call.resolve();
+        } catch (Exception e) { call.reject("sync failed", e); }
+    }
+
+    @PluginMethod
+    public void pendingEdits(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("entries", BubbleNotes.pending(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void ackEdits(PluginCall call) {
+        try {
+            BubbleNotes.ack(getContext(), call.getArray("ids", new JSArray()));
+            call.resolve();
+        } catch (Exception e) { call.reject("ack failed", e); }
+    }
+
     @PluginMethod
     public void hasPermission(PluginCall call) {
         JSObject ret = new JSObject();
@@ -65,6 +91,7 @@ public class FloatingBubblePlugin extends Plugin {
             return;
         }
         try {
+            ctx.getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE).edit().remove("dismissed").apply();
             Intent i = new Intent(ctx, BubbleService.class);
             if (Build.VERSION.SDK_INT >= 26) {
                 ctx.startForegroundService(i);
@@ -88,6 +115,7 @@ public class FloatingBubblePlugin extends Plugin {
     public void isRunning(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("running", BubbleService.running);
+        ret.put("dismissed", getContext().getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE).getBoolean("dismissed", false));
         call.resolve(ret);
     }
 

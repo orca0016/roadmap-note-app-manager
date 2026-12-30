@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;font-family:Tahoma,Arial,sans-serif;color:#eef0ff;background:transparent}
+body{display:flex;align-items:center;justify-content:center;padding:12px}
+#card{width:min(100%,560px);max-height:100%;height:min(620px,100%);display:flex;flex-direction:column;overflow:hidden;background:#17192a;border:1px solid #44435e;border-radius:22px;box-shadow:0 12px 40px #0007}
+header,.choices,.tools{display:flex;align-items:center;gap:7px;padding:10px 12px;flex-shrink:0}
+header{justify-content:space-between;border-bottom:1px solid #323348;font-weight:bold}
+button,input{font:inherit;color:inherit}button{border:0;background:#292b41;border-radius:10px;padding:9px;cursor:pointer;min-height:38px}
+button:active{background:#414160}button:focus-visible,input:focus-visible{outline:2px solid #a48aff}
+.choices{padding-bottom:4px;position:relative;flex-wrap:wrap}.choices button{font-size:12px}
+#title{margin:8px 12px;padding:10px;background:#202238;border:1px solid #37394e;border-radius:10px;min-width:0;flex-shrink:0}
+#editor{flex:1;min-height:48px;overflow:auto;outline:none;padding:12px 15px;line-height:1.9;overflow-wrap:anywhere;overscroll-behavior:contain}
+#editor:empty:before{content:attr(data-placeholder);color:#9091a8;pointer-events:none}
+#editor img{max-width:100%;height:auto;border-radius:8px}#editor p{margin:0 0 6px}
+.tools{border-top:1px solid #323348;overflow-x:auto;padding:8px 10px;gap:5px}
+.tools button{min-width:36px;padding:6px;flex-shrink:0}.tools .save{background:#7559e8;margin-inline-start:auto;white-space:nowrap;padding:8px 14px}
+#menu{position:absolute;z-index:3;top:56px;inset-inline:16px;background:#24263b;border:1px solid #474961;border-radius:12px;padding:8px;max-height:45%;overflow:auto;box-shadow:0 8px 20px #0006}
+#menu button{display:block;width:100%;text-align:right;margin-bottom:4px}
+#dialog{position:absolute;inset:0;display:grid;place-items:center;background:#0009;z-index:5;padding:20px}
+#dialog>div{background:#24263b;padding:18px;border-radius:14px;max-width:340px}
+[hidden]{display:none!important}
+@media(max-height:420px){body{padding:3px}header,.choices,.tools{padding:4px 8px}#title{margin:4px 8px;padding:6px}#card{border-radius:12px}}
+</style></head><body>
+<section id="card">
+<header><span>✎ یادداشت سریع</span><button aria-label="بستن" onclick="requestClose()">×</button></header>
+<div class="choices"><button id="mode" onclick="menuNotes()">＋ یادداشت جدید</button><button id="book" onclick="menuBooks()">دفترچه</button></div>
+<input id="title" placeholder="عنوان یادداشت" autocomplete="off">
+<div id="editor" contenteditable="true" role="textbox" aria-multiline="true" data-placeholder="اینجا بنویس…"></div>
+<div class="tools" id="tools">
+<button title="پررنگ" onpointerdown="keep(event)" onclick="format('bold')"><b>B</b></button>
+<button title="کج" onpointerdown="keep(event)" onclick="format('italic')"><i>I</i></button>
+<button title="زیرخط" onpointerdown="keep(event)" onclick="format('underline')"><u>U</u></button>
+<button title="تیتر" onpointerdown="keep(event)" onclick="format('formatBlock','h2')">H₂</button>
+<button title="فهرست" onpointerdown="keep(event)" onclick="format('insertUnorderedList')">• ≡</button>
+<button title="عکس" onpointerdown="keep(event)" onclick="pickImage()">▧</button>
+<button class="save" onpointerdown="keep(event)" onclick="save()">ذخیره</button>
+</div></section>
+<div id="menu" hidden></div>
+<div id="dialog" hidden><div><p>تغییرات ذخیره نشده است.</p><button onclick="discard()">صرف‌نظر</button> <button onclick="dialog.hidden=true">ادامه ویرایش</button></div></div>
+<script>
+const editor=document.getElementById('editor'),title=document.getElementById('title'),menu=document.getElementById('menu'),dialog=document.getElementById('dialog');
+let state={notes:[],books:[]},id='',bookId='inbox',dirty=false,range=null,action=null;
+try{state=JSON.parse(Masir.state())}catch(e){}
+function safeHtml(html){
+ const doc=new DOMParser().parseFromString(html||'','text/html');
+ const allowed=new Set('P DIV BR H1 H2 H3 H4 STRONG B EM I U S STRIKE SPAN UL OL LI BLOCKQUOTE PRE CODE IMG HR A TABLE TBODY THEAD TR TD TH MARK SUB SUP'.split(' '));
+ for(const el of [...doc.body.querySelectorAll('*')].reverse()){
+  if(!allowed.has(el.tagName)){el.replaceWith(...el.childNodes);continue}
+  const src=el.getAttribute('src')||'',style=el.getAttribute('style')||'',href=el.getAttribute('href')||'',col=el.getAttribute('colspan'),row=el.getAttribute('rowspan');
+  for(const a of [...el.attributes])el.removeAttribute(a.name);
+  if(el.tagName==='IMG'){
+   if(['data:image/png;base64,','data:image/jpeg;base64,','data:image/webp;base64,'].some(p=>src.toLowerCase().startsWith(p)))el.setAttribute('src',src);
+   else {el.remove();continue}
+  }
+  if(el.tagName==='A' && ['https://','http://','mailto:'].some(p=>href.toLowerCase().startsWith(p)))el.setAttribute('href',href);
+  if(el.tagName==='TD'||el.tagName==='TH'){if(col&&Number(col)>0)el.setAttribute('colspan',col);if(row&&Number(row)>0)el.setAttribute('rowspan',row)}
+  const temp=document.createElement('span');temp.style.cssText=style;
+  for(const k of ['color','backgroundColor','textAlign','fontWeight','fontStyle','textDecoration','fontSize','fontFamily']){
+   const v=temp.style[k];if(v&&!['url','expression','var('].some(x=>v.toLowerCase().includes(x)))el.style[k]=v;
+  }
+ }
+ return doc.body.innerHTML;
+}
+function bookLabel(){const b=state.books.find(x=>x.id===bookId);document.getElementById('book').textContent=b?(b.emoji||'')+' '+b.name:'⚡ یادداشت سریع'}
+function loadNote(n){
+ id=n?.id||'';bookId=n?.notebookId||'inbox';title.value=n?.title||'';editor.innerHTML=safeHtml(n?.html||'');
+ document.getElementById('mode').textContent=id?'✎ ویرایش یادداشت':'＋ یادداشت جدید';bookLabel();dirty=false;range=null;menu.hidden=true;
+}
+function choice(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=()=>{menu.hidden=true;fn()};menu.append(b)}
+function openMenu(){menu.replaceChildren();menu.hidden=false}
+function menuNotes(){
+ openMenu();choice('＋ یادداشت جدید',()=>switchTo(null));
+ for(const n of [...state.notes].sort((a,b)=>b.updatedAt-a.updatedAt))choice(n.title||'بدون عنوان',()=>{try{switchTo(JSON.parse(Masir.load(n.id)))}catch(e){}});
+}
+function menuBooks(){openMenu();for(const b of state.books)choice((b.id===bookId?'✓ ':'')+(b.emoji||'')+' '+b.name,()=>{bookId=b.id;bookLabel();dirty=true})}
+function switchTo(n){if(dirty){action=()=>loadNote(n);dialog.hidden=false}else loadNote(n)}
+function requestClose(){if(!menu.hidden){menu.hidden=true;return}if(!dialog.hidden){dialog.hidden=true;return}if(dirty){action=()=>Masir.close();dialog.hidden=false}else Masir.close()}
+function discard(){dialog.hidden=true;const fn=action;action=null;if(fn)fn()}
+function keep(e){e.preventDefault()}
+function remember(){const s=getSelection();if(s.rangeCount&&editor.contains(s.anchorNode))range=s.getRangeAt(0).cloneRange()}
+function restore(){editor.focus();if(range&&editor.contains(range.commonAncestorContainer)){const s=getSelection();s.removeAllRanges();s.addRange(range)}}
+function format(cmd,value){restore();document.execCommand(cmd,false,value||null);dirty=true;remember()}
+function pickImage(){remember();Masir.image()}
+function addImage(data){if(!data.startsWith('data:image/jpeg;base64,'))return;restore();document.execCommand('insertImage',false,data);dirty=true;remember()}
+function save(){try{Masir.save(JSON.stringify({id,title:title.value.trim()||editor.innerText.trim().split(String.fromCharCode(10))[0].slice(0,60)||'بدون عنوان',html:editor.innerHTML,notebookId:bookId}))}catch(e){saveFailed()}}
+function saveFailed(){alert('ذخیره انجام نشد. دوباره تلاش کن.')}
+function reveal(){if(!editor.contains(getSelection()?.anchorNode))return;const s=getSelection();if(!s.rangeCount)return;const r=s.getRangeAt(0).getBoundingClientRect(),box=editor.getBoundingClientRect();if(r.bottom>box.bottom-8)editor.scrollTop+=r.bottom-box.bottom+12;else if(r.top<box.top+8)editor.scrollTop-=box.top-r.top+12}
+editor.addEventListener('input',()=>{dirty=true;remember();requestAnimationFrame(reveal)});
+title.addEventListener('input',()=>dirty=true);
+editor.addEventListener('paste',e=>{e.preventDefault();document.execCommand('insertText',false,e.clipboardData.getData('text/plain'))});
+document.addEventListener('selectionchange',()=>{remember();requestAnimationFrame(reveal)});
+window.visualViewport?.addEventListener('resize',()=>requestAnimationFrame(reveal));
+loadNote(null);
+</script></body></html>

@@ -80,7 +80,7 @@ export function NodeSheet({
   const st = STATUS_META[data.status];
 
   return createPortal(
-    <div className="bg-bg fixed inset-0 z-[70] flex flex-col" dir="rtl">
+    <div className="keyboard-viewport bg-bg fixed inset-0 z-[70] flex flex-col" dir="rtl">
       {/* header */}
       <div className="flex items-center gap-2.5 px-3 pt-3 pb-2">
         <button className="icon-btn" onClick={close} aria-label="بستن">

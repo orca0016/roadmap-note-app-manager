@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "@fontsource-variable/vazirmatn";
 import "./globals.css";
+import "./mobile.css";
 
 export const metadata: Metadata = {
   title: "مسیر | رود‌مپ، یادداشت و برنامه‌ریزی",

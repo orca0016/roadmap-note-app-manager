@@ -5,7 +5,10 @@ interface FloatingBubblePlugin {
   requestPermission(): Promise<void>;
   start(): Promise<void>;
   stop(): Promise<void>;
-  isRunning(): Promise<{ running: boolean }>;
+  isRunning(): Promise<{ running: boolean; dismissed: boolean }>;
+  syncSnapshot(o: { notes: unknown[]; ids: string[]; books: unknown[] }): Promise<void>;
+  pendingEdits(): Promise<{ entries: { opId: string; id: string; title: string; html: string; notebookId: string; baseUpdatedAt: number; ts: number }[] }>;
+  ackEdits(o: { ids: string[] }): Promise<void>;
   drainPending(): Promise<{ notes: { text: string; ts: number }[] }>;
   setSystemBars(o: { color: string; darkIcons: boolean }): Promise<void>;
   addListener(event: "quickNote", cb: () => void): Promise<PluginListenerHandle>;
