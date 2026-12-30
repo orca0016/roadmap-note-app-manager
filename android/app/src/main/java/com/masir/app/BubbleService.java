@@ -28,6 +28,7 @@ public class BubbleService extends Service {
     private WindowManager.LayoutParams bp;
     private final Handler h=new Handler(Looper.getMainLooper());
     private boolean docked, dockLeft, targetVisible;
+    private int targetX, targetY;
 
     @Override public IBinder onBind(Intent i){return null;}
     @Override public int onStartCommand(Intent i,int flags,int startId){
@@ -40,6 +41,7 @@ public class BubbleService extends Service {
         else startForeground(NOTIF_ID,notification());
         if(!Settings.canDrawOverlays(this)){stopSelf();return START_NOT_STICKY;}
         wm=(WindowManager)getSystemService(WINDOW_SERVICE);instance=new WeakReference<>(this);
+        refreshGeometry();
         if(bubble==null)showBubble();
         running=true;return START_STICKY;
     }
@@ -59,8 +61,41 @@ public class BubbleService extends Service {
             .addAction(0,"خاموش کردن",PendingIntent.getService(this,1,stop,flags)).build();
     }
     private int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
-    private int width(){return getResources().getDisplayMetrics().widthPixels;}
-    private int height(){return getResources().getDisplayMetrics().heightPixels;}
+    private int screenWidth,screenHeight;
+    private androidx.core.graphics.Insets safeInsets=androidx.core.graphics.Insets.NONE;
+    private void refreshGeometry(){
+        android.util.DisplayMetrics m=new android.util.DisplayMetrics();
+        wm.getDefaultDisplay().getRealMetrics(m);screenWidth=m.widthPixels;screenHeight=m.heightPixels;
+        if(Build.VERSION.SDK_INT>=30){
+            try{
+                android.graphics.Insets i=wm.getMaximumWindowMetrics().getWindowInsets().getInsetsIgnoringVisibility(
+                    WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+                safeInsets=androidx.core.graphics.Insets.of(i.left,i.top,i.right,i.bottom);return;
+            }catch(RuntimeException ignored){}
+        }
+        int top=0,bottom=0;
+        int a=getResources().getIdentifier("status_bar_height","dimen","android");
+        int b=getResources().getIdentifier("navigation_bar_height","dimen","android");
+        if(a>0)top=getResources().getDimensionPixelSize(a);if(b>0)bottom=getResources().getDimensionPixelSize(b);
+        safeInsets=androidx.core.graphics.Insets.of(0,top,0,bottom);
+    }
+    private int width(){return screenWidth;}
+    private int height(){return screenHeight;}
+    private androidx.core.graphics.Insets systemInsets(){return safeInsets;}
+    @Override public void onConfigurationChanged(android.content.res.Configuration config){
+        super.onConfigurationChanged(config);
+        if(wm!=null)h.post(()->{refreshGeometry();hideTarget();if(bubble!=null)dock();});
+    }
+    private boolean fullDock(){return getSharedPreferences(PREFS,MODE_PRIVATE).getBoolean("fullDock",false);}
+    static void refreshDock(){
+        BubbleService s=instance.get();if(s!=null)s.h.post(()->{if(s.bubble!=null)s.dock();});
+    }
+    private WindowManager.LayoutParams screenOverlay(int w,int h,int flags){
+        WindowManager.LayoutParams p=overlay(w,h,flags|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        if(Build.VERSION.SDK_INT>=30)p.setFitInsetsTypes(0);
+        if(Build.VERSION.SDK_INT>=28)p.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        return p;
+    }
     private int type(){return Build.VERSION.SDK_INT>=26?WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY:WindowManager.LayoutParams.TYPE_PHONE;}
     private GradientDrawable circle(int a,int b){
         GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{a,b});
@@ -78,9 +113,12 @@ public class BubbleService extends Service {
     }
     private void dock(){
         dockLeft=bp.x+dp(28)<width()/2;docked=true;
-        bp.width=dp(34);bp.x=dockLeft?0:Math.max(0,width()-dp(34));
-        bp.y=Math.max(dp(20),Math.min(bp.y,height()-dp(90)));
-        bubbleIcon.setTranslationX(dockLeft?-dp(22):0);updateBubble();
+        boolean full=fullDock();
+        bp.width=dp(full?56:34);bp.x=dockLeft?0:Math.max(0,width()-bp.width);
+        androidx.core.graphics.Insets inset=systemInsets();
+        bp.y=Math.max(inset.top+dp(4),Math.min(bp.y,height()-inset.bottom-dp(60)));
+        bubbleIcon.setTranslationX(full?0:(dockLeft?-dp(22):0));updateBubble();
+        getSharedPreferences(PREFS,MODE_PRIVATE).edit().putBoolean("dockLeft",dockLeft).putInt("dockY",bp.y).apply();
     }
     private void showBubble(){
         bubble=new FrameLayout(this);bubble.setClipChildren(true);
@@ -88,8 +126,10 @@ public class BubbleService extends Service {
         bubbleIcon.setGravity(Gravity.CENTER);bubbleIcon.setBackground(circle(0xff9a78ff,0xff3f7bff));
         bubble.addView(bubbleIcon,new FrameLayout.LayoutParams(dp(56),dp(56)));
         bubble.setContentDescription("یادداشت سریع");
-        bp=overlay(dp(56),dp(56),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-        bp.x=width()-dp(56);bp.y=dp(220);
+        bp=screenOverlay(dp(56),dp(56),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
+        SharedPreferences prefs=getSharedPreferences(PREFS,MODE_PRIVATE);
+        boolean left=prefs.getBoolean("dockLeft",false);
+        bp.x=left?0:width()-dp(56);bp.y=prefs.getInt("dockY",dp(220));
         bubble.setOnTouchListener(new View.OnTouchListener(){
             float x,y;int sx,sy;boolean moved,held;
             final Runnable hold=()->{held=true;showTarget();};
@@ -101,7 +141,7 @@ public class BubbleService extends Service {
                     case MotionEvent.ACTION_MOVE:
                         float dx=e.getRawX()-x,dy=e.getRawY()-y;
                         if(Math.max(Math.abs(dx),Math.abs(dy))>dp(5)){moved=true;h.removeCallbacks(hold);showTarget();}
-                        if(moved){bp.x=Math.max(0,Math.min(width()-dp(56),sx+(int)dx));bp.y=Math.max(0,Math.min(height()-dp(56),sy+(int)dy));updateBubble();
+                        if(moved){bp.x=Math.max(0,Math.min(width()-dp(56),sx+(int)dx));bp.y=Math.max(systemInsets().top,Math.min(height()-systemInsets().bottom-dp(56),sy+(int)dy));updateBubble();
                             if(target!=null)target.setScaleX(overTarget(e.getRawX(),e.getRawY())?1.2f:1f);}
                         return true;
                     case MotionEvent.ACTION_UP:
@@ -117,14 +157,22 @@ public class BubbleService extends Service {
         });
         try{wm.addView(bubble,bp);dock();}catch(Exception e){stopSelf();}
     }
-    private boolean overTarget(float x,float y){return Math.abs(x-width()/2f)<dp(50)&&y>height()-dp(115);}
+    private boolean overTarget(float x,float y){
+        return targetVisible && x>=targetX-dp(8) && x<=targetX+dp(160) && y>=targetY-dp(12) && y<=targetY+dp(76);
+    }
     private void showTarget(){
         if(targetVisible||wm==null)return;
-        target=new FrameLayout(this);TextView x=new TextView(this);x.setText("×");x.setTextSize(32);x.setTextColor(Color.WHITE);
+        target=new FrameLayout(this);
+        GradientDrawable bg=new GradientDrawable();bg.setColor(0xff401e2c);bg.setCornerRadius(dp(32));bg.setStroke(dp(1),0xffed6078);
+        target.setBackground(bg);
+        TextView x=new TextView(this);x.setText("×");x.setTextSize(28);x.setTextColor(Color.WHITE);
         x.setGravity(Gravity.CENTER);x.setBackground(circle(0xfffa657a,0xffc42c4d));
-        target.addView(x,new FrameLayout.LayoutParams(dp(58),dp(58)));
-        WindowManager.LayoutParams p=overlay(dp(58),dp(58),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
-        p.x=(width()-dp(58))/2;p.y=height()-dp(90);
+        FrameLayout.LayoutParams xp=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.LEFT|Gravity.CENTER_VERTICAL);xp.leftMargin=dp(8);
+        target.addView(x,xp);
+        TextView label=new TextView(this);label.setText("بستن حباب");label.setTextSize(13);label.setTextColor(Color.WHITE);label.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(88),-1,Gravity.RIGHT);lp.rightMargin=dp(5);target.addView(label,lp);
+        WindowManager.LayoutParams p=screenOverlay(dp(152),dp(64),WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE);
+        targetX=(width()-dp(152))/2;targetY=height()-systemInsets().bottom-dp(84);p.x=targetX;p.y=targetY;
         try{wm.addView(target,p);targetVisible=true;}catch(Exception ignored){target=null;}
     }
     private void hideTarget(){if(target!=null)try{wm.removeView(target);}catch(Exception ignored){}target=null;targetVisible=false;}

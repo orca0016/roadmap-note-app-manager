@@ -92,7 +92,7 @@ export function HomeView() {
           </div>
           <div className="space-y-2.5">
             {(withCurrent.length ? withCurrent : boards.slice(0, 3)).slice(0, 4).map((b) => {
-              const s = boardStats(b);
+              const s = boardStats(b, boards);
               return (
                 <button
                   key={b.id}

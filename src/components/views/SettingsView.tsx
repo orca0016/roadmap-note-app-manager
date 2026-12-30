@@ -188,6 +188,14 @@ export function SettingsView() {
           <Row title="دایره شناور روی صفحه" hint={isAndroid() ? "یک دایره شناور که روی همه برنامه‌ها می‌ماند؛ با لمس آن، پنجره نوشتن یادداشت باز می‌شود." : "این قابلیت فقط در اپ اندروید (APK) فعال است."}>
             <Switch checked={settings.bubbleEnabled} onChange={toggleBubble} />
           </Row>
+          {isAndroid() && (
+            <Row title="نمایش حباب کنار صفحه" hint="حباب کامل یا نیم‌دایره کنار لبه صفحه قرار می‌گیرد.">
+              <Segmented value={settings.bubbleDock} onChange={(v) => {
+                setSettings({ bubbleDock: v });
+                void FloatingBubble.setDockMode({ mode: v }).catch(() => toast("تغییر حالت حباب ممکن نشد"));
+              }} options={[{ value: "half", label: "نیمه" }, { value: "full", label: "کامل" }]} />
+            </Row>
+          )}
           {isAndroid() && bubbleOk === false && (
             <div className="bg-warn/10 text-warn rounded-xl p-3 text-xs leading-6">
               اجازه «نمایش روی سایر برنامه‌ها» هنوز داده نشده. سوییچ را روشن کن تا صفحه تنظیمات باز شود، اجازه را بده و دوباره به اپ برگرد.

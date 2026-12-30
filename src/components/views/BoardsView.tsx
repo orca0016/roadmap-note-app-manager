@@ -4,19 +4,21 @@ import { BoardForm } from "@/components/board/BoardForm";
 import { Icon } from "@/components/ui/Icon";
 import { Empty, EmojiPicker, Fab, Progress, Sheet, TopBar, confirmDialog } from "@/components/ui/kit";
 import { useNav } from "@/lib/nav";
+import { boardProgress, isNestedBoard } from "@/lib/boardProgress";
 import { useApp } from "@/lib/store";
 import type { Board } from "@/lib/types";
 import { cn, faNum, relTime } from "@/lib/utils";
 
-export function boardStats(b: Board) {
+export function boardStats(b: Board, boards: Board[] = [b]) {
   const real = b.nodes.filter((n) => n.data.shape !== "text");
   const done = real.filter((n) => n.data.status === "done").length;
   const current = b.nodes.find((n) => n.data.current);
-  return { total: real.length, done, pct: real.length ? done / real.length : 0, current };
+  return { total: real.length, done, pct: boardProgress(b, boards), current };
 }
 
 export function BoardCard({ b, onOpen, onMenu }: { b: Board; onOpen: () => void; onMenu?: () => void }) {
-  const s = boardStats(b);
+  const boards = useApp(s => s.boards);
+  const s = boardStats(b, boards);
   return (
     <div className="card relative overflow-hidden p-4 text-right" onClick={onOpen} role="button">
       <div className="absolute inset-x-0 top-0 h-1" style={{ background: b.color }} />
@@ -66,14 +68,15 @@ export function BoardsView() {
   const [newCat, setNewCat] = useState("");
   const [newEmoji, setNewEmoji] = useState("📁");
 
-  const list = boards.filter((b) => (cat === "all" ? true : cat === "none" ? !b.categoryId : b.categoryId === cat));
+  const roots = boards.filter(b => !isNestedBoard(b, boards));
+  const list = roots.filter((b) => (cat === "all" ? true : cat === "none" ? !b.categoryId : b.categoryId === cat));
   const uncategorized = boards.some((b) => !b.categoryId) && categories.length > 0;
 
   return (
     <div className="flex h-full flex-col">
       <TopBar
         title="رود‌مپ‌های من"
-        sub={`${faNum(boards.length)} برد`}
+        sub={`${faNum(roots.length)} برد`}
         right={
           <button className="icon-btn" onClick={() => setCatSheet(true)} aria-label="دسته‌بندی‌ها">
             <Icon name="folder" size={19} />

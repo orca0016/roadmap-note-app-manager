@@ -14,6 +14,8 @@ export type StepData = {
   highlight?: boolean; // glow
   // derived (not persisted semantics, recalculated on render)
   hasReminder?: boolean;
+  childBoardId?: string;
+  childProgress?: number;
   [key: string]: unknown;
 };
 
@@ -26,6 +28,8 @@ export interface Board {
   emoji: string;
   color: string;
   categoryId: string | null;
+  parentBoardId?: string | null;
+  parentNodeId?: string | null;
   nodes: StepNode[];
   edges: FlowEdge[];
   viewport?: { x: number; y: number; zoom: number };
@@ -95,6 +99,7 @@ export interface Settings {
   counter: number;
   onboarded: boolean;
   bubbleEnabled: boolean;
+  bubbleDock: "half" | "full";
 }
 
 export const defaultSettings: Settings = {
@@ -111,6 +116,7 @@ export const defaultSettings: Settings = {
   counter: 100,
   onboarded: false,
   bubbleEnabled: false,
+  bubbleDock: "half",
 };
 
 export interface FocusSession {

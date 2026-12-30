@@ -28,6 +28,8 @@ export function NodeSheet({
   onDelete,
   onClose,
   onOpenNote,
+  childBoardId,
+  onRoadmap,
 }: {
   open: boolean;
   nodeId: string | null;
@@ -37,6 +39,8 @@ export function NodeSheet({
   onDelete: () => void;
   onClose: () => void;
   onOpenNote: (noteId: string) => void;
+  childBoardId?: string;
+  onRoadmap: () => void;
 }) {
   const [tab, setTab] = useState<Tab>("content");
   const [mounted, setMounted] = useState(false);
@@ -125,6 +129,9 @@ export function NodeSheet({
         />
       </div>
 
+      <div className="px-4 pb-2 shrink-0">
+        <button className="chip" onClick={() => { flush(); onRoadmap(); }}><Icon name="route" size={15} /> {childBoardId ? "باز کردن رودمپ داخلی" : "ساخت رودمپ داخلی"}</button>
+      </div>
       <div className="min-h-0 flex-1">
         {tab === "content" && (
           <div className="bg-bg2 border-line mx-3 mb-3 h-[calc(100%-0.75rem)] overflow-hidden rounded-3xl border">

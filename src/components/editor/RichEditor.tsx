@@ -43,6 +43,7 @@ function Btn({
     <button
       type="button"
       disabled={disabled}
+      onPointerDown={(e) => e.preventDefault()}
       onMouseDown={(e) => e.preventDefault()}
       onClick={onClick}
       className={cn("icon-btn !h-10 shrink-0 text-sm font-bold", wide ? "!w-auto px-3" : "!w-10", active && "active", disabled && "opacity-40")}
@@ -157,7 +158,7 @@ export function RichEditor({
 
   const addImage = async (src: string | null) => {
     if (!src) return;
-    e.chain().focus().insertContent([{ type: "image", attrs: { src } }, { type: "paragraph" }]).run();
+    e.chain().insertContent([{ type: "image", attrs: { src } }, { type: "paragraph" }]).run();
   };
   const pick = async (s: "camera" | "gallery") => {
     const src = await pickImage(s);
@@ -173,11 +174,11 @@ export function RichEditor({
   const applyLink = () => {
     const url = normalizeUrl(linkUrl);
     if (!url) {
-      e.chain().focus().extendMarkRange("link").unsetLink().run();
+      e.chain().extendMarkRange("link").unsetLink().run();
     } else if (e.state.selection.empty && !e.isActive("link")) {
-      e.chain().focus().insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }).run();
+      e.chain().insertContent({ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }).run();
     } else {
-      e.chain().focus().extendMarkRange("link").setLink({ href: url }).run();
+      e.chain().extendMarkRange("link").setLink({ href: url }).run();
     }
     setPanel(null);
   };
@@ -199,19 +200,19 @@ export function RichEditor({
               key={w}
               className={cn("chip", e.getAttributes("image").width === w && "active")}
               onMouseDown={(ev) => ev.preventDefault()}
-              onClick={() => e.chain().focus().updateAttributes("image", { width: w }).run()}
+              onClick={() => e.chain().updateAttributes("image", { width: w }).run()}
             >
               {w.replace("%", "٪")}
             </button>
           ))}
           <div className="flex-1" />
-          <Btn icon="trash" onClick={() => e.chain().focus().deleteSelection().run()} />
+          <Btn icon="trash" onClick={() => e.chain().deleteSelection().run()} />
         </div>
       )}
 
       {/* panels */}
       {panel && (
-        <div className="editor-panel bg-surface border-line pop-in shrink-0 overflow-y-auto border-t px-3 pt-3 pb-1">
+        <div className="editor-panel bg-surface border-line pop-in shrink-0 overflow-y-auto border-t px-3 pt-3 pb-1" onPointerDown={(ev) => { if ((ev.target as HTMLElement).closest("button")) ev.preventDefault(); }}>
           {panel === "text" && (
             <>
               <PanelRow title="فونت">
@@ -221,30 +222,30 @@ export function RichEditor({
                     className={cn("chip", textStyle.fontFamily === f.v && "active")}
                     style={{ fontFamily: f.v }}
                     onMouseDown={(ev) => ev.preventDefault()}
-                    onClick={() => e.chain().focus().setFontFamily(f.v).run()}
+                    onClick={() => e.chain().setFontFamily(f.v).run()}
                   >
                     {f.label}
                   </button>
                 ))}
-                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().focus().unsetFontFamily().run()}>
+                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().unsetFontFamily().run()}>
                   پیش‌فرض
                 </button>
               </PanelRow>
               <PanelRow title="اندازه متن">
-                <Btn icon="minus" onClick={() => e.chain().focus().setFontSize(`${Math.max(8, curSize - 2)}px`).run()} />
+                <Btn icon="minus" onClick={() => e.chain().setFontSize(`${Math.max(8, curSize - 2)}px`).run()} />
                 <div className="bg-surface2 w-14 shrink-0 rounded-xl py-2 text-center text-sm font-extrabold">{curSize}</div>
-                <Btn icon="plus" onClick={() => e.chain().focus().setFontSize(`${Math.min(96, curSize + 2)}px`).run()} />
+                <Btn icon="plus" onClick={() => e.chain().setFontSize(`${Math.min(96, curSize + 2)}px`).run()} />
                 {SIZES.map((s) => (
                   <button
                     key={s}
                     className={cn("chip", curSize === s && "active")}
                     onMouseDown={(ev) => ev.preventDefault()}
-                    onClick={() => e.chain().focus().setFontSize(`${s}px`).run()}
+                    onClick={() => e.chain().setFontSize(`${s}px`).run()}
                   >
                     {s}
                   </button>
                 ))}
-                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().focus().unsetFontSize().run()}>
+                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().unsetFontSize().run()}>
                   بازنشانی
                 </button>
               </PanelRow>
@@ -253,12 +254,12 @@ export function RichEditor({
                   <button
                     key={c}
                     onMouseDown={(ev) => ev.preventDefault()}
-                    onClick={() => e.chain().focus().setColor(c).run()}
+                    onClick={() => e.chain().setColor(c).run()}
                     className="h-8 w-8 shrink-0 rounded-full border-2 border-white/30"
                     style={{ background: c }}
                   />
                 ))}
-                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().focus().unsetColor().run()}>
+                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().unsetColor().run()}>
                   پیش‌فرض
                 </button>
               </PanelRow>
@@ -267,22 +268,22 @@ export function RichEditor({
                   <button
                     key={c}
                     onMouseDown={(ev) => ev.preventDefault()}
-                    onClick={() => e.chain().focus().toggleHighlight({ color: c }).run()}
+                    onClick={() => e.chain().toggleHighlight({ color: c }).run()}
                     className="h-8 w-8 shrink-0 rounded-lg border-2 border-white/30"
                     style={{ background: c }}
                   />
                 ))}
-                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().focus().unsetHighlight().run()}>
+                <button className="chip" onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().unsetHighlight().run()}>
                   حذف
                 </button>
               </PanelRow>
               <PanelRow>
-                <Btn label="x²" active={e.isActive("superscript")} onClick={() => e.chain().focus().toggleSuperscript().run()} />
-                <Btn label="x₂" active={e.isActive("subscript")} onClick={() => e.chain().focus().toggleSubscript().run()} />
+                <Btn label="x²" active={e.isActive("superscript")} onClick={() => e.chain().toggleSuperscript().run()} />
+                <Btn label="x₂" active={e.isActive("subscript")} onClick={() => e.chain().toggleSubscript().run()} />
                 <Btn
                   label="پاک کردن استایل"
                   wide
-                  onClick={() => e.chain().focus().unsetAllMarks().clearNodes().run()}
+                  onClick={() => e.chain().unsetAllMarks().clearNodes().run()}
                 />
               </PanelRow>
             </>
@@ -291,7 +292,7 @@ export function RichEditor({
           {panel === "para" && (
             <>
               <PanelRow title="سبک پاراگراف">
-                <button className={cn("chip", e.isActive("paragraph") && "active")} onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().focus().setParagraph().run()}>
+                <button className={cn("chip", e.isActive("paragraph") && "active")} onMouseDown={(ev) => ev.preventDefault()} onClick={() => e.chain().setParagraph().run()}>
                   متن عادی
                 </button>
                 {([1, 2, 3] as const).map((l) => (
@@ -299,26 +300,26 @@ export function RichEditor({
                     key={l}
                     className={cn("chip", e.isActive("heading", { level: l }) && "active")}
                     onMouseDown={(ev) => ev.preventDefault()}
-                    onClick={() => e.chain().focus().toggleHeading({ level: l }).run()}
+                    onClick={() => e.chain().toggleHeading({ level: l }).run()}
                   >
                     عنوان {l === 1 ? "۱" : l === 2 ? "۲" : "۳"}
                   </button>
                 ))}
               </PanelRow>
               <PanelRow title="چینش">
-                <Btn icon="alignRight" active={e.isActive({ textAlign: "right" })} onClick={() => e.chain().focus().setTextAlign("right").run()} />
-                <Btn icon="alignCenter" active={e.isActive({ textAlign: "center" })} onClick={() => e.chain().focus().setTextAlign("center").run()} />
-                <Btn icon="alignLeft" active={e.isActive({ textAlign: "left" })} onClick={() => e.chain().focus().setTextAlign("left").run()} />
-                <Btn icon="justify" active={e.isActive({ textAlign: "justify" })} onClick={() => e.chain().focus().setTextAlign("justify").run()} />
+                <Btn icon="alignRight" active={e.isActive({ textAlign: "right" })} onClick={() => e.chain().setTextAlign("right").run()} />
+                <Btn icon="alignCenter" active={e.isActive({ textAlign: "center" })} onClick={() => e.chain().setTextAlign("center").run()} />
+                <Btn icon="alignLeft" active={e.isActive({ textAlign: "left" })} onClick={() => e.chain().setTextAlign("left").run()} />
+                <Btn icon="justify" active={e.isActive({ textAlign: "justify" })} onClick={() => e.chain().setTextAlign("justify").run()} />
               </PanelRow>
               <PanelRow title="جهت متن (Direction)">
-                <Btn label="راست‌به‌چپ" wide active={curDir === "rtl"} onClick={() => e.chain().focus().setDirection("rtl").setTextAlign("right").run()} />
-                <Btn label="LTR چپ‌به‌راست" wide active={curDir === "ltr"} onClick={() => e.chain().focus().setDirection("ltr").setTextAlign("left").run()} />
+                <Btn label="راست‌به‌چپ" wide active={curDir === "rtl"} onClick={() => e.chain().setDirection("rtl").setTextAlign("right").run()} />
+                <Btn label="LTR چپ‌به‌راست" wide active={curDir === "ltr"} onClick={() => e.chain().setDirection("ltr").setTextAlign("left").run()} />
               </PanelRow>
               <PanelRow title="لیست و ساختار">
-                <Btn icon="indent" onClick={() => (e.isActive("taskItem") ? e.chain().focus().sinkListItem("taskItem").run() : e.chain().focus().sinkListItem("listItem").run())} />
-                <Btn icon="outdent" onClick={() => (e.isActive("taskItem") ? e.chain().focus().liftListItem("taskItem").run() : e.chain().focus().liftListItem("listItem").run())} />
-                <Btn icon="minus" label="خط جداکننده" wide onClick={() => e.chain().focus().setHorizontalRule().run()} />
+                <Btn icon="indent" onClick={() => (e.isActive("taskItem") ? e.chain().sinkListItem("taskItem").run() : e.chain().sinkListItem("listItem").run())} />
+                <Btn icon="outdent" onClick={() => (e.isActive("taskItem") ? e.chain().liftListItem("taskItem").run() : e.chain().liftListItem("listItem").run())} />
+                <Btn icon="minus" label="خط جداکننده" wide onClick={() => e.chain().setHorizontalRule().run()} />
               </PanelRow>
             </>
           )}
@@ -341,11 +342,11 @@ export function RichEditor({
                 label="جدول"
                 wide
                 onClick={() => {
-                  e.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+                  e.chain().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
                   setPanel("table");
                 }}
               />
-              <Btn icon="minus" label="جداکننده" wide onClick={() => e.chain().focus().setHorizontalRule().run()} />
+              <Btn icon="minus" label="جداکننده" wide onClick={() => e.chain().setHorizontalRule().run()} />
             </PanelRow>
           )}
 
@@ -357,7 +358,7 @@ export function RichEditor({
                     key={l}
                     className={cn("chip", e.getAttributes("codeBlock").language === l && "active")}
                     onMouseDown={(ev) => ev.preventDefault()}
-                    onClick={() => e.chain().focus().updateAttributes("codeBlock", { language: l }).run()}
+                    onClick={() => e.chain().updateAttributes("codeBlock", { language: l }).run()}
                   >
                     {l}
                   </button>
@@ -375,7 +376,6 @@ export function RichEditor({
                 value={linkUrl}
                 onChange={(ev) => setLinkUrl(ev.target.value)}
                 inputMode="url"
-                autoFocus
               />
               <div className="flex gap-2">
                 <button className="btn btn-primary flex-1" onClick={applyLink}>
@@ -389,7 +389,7 @@ export function RichEditor({
                     <button
                       className="btn btn-danger"
                       onClick={() => {
-                        e.chain().focus().extendMarkRange("link").unsetLink().run();
+                        e.chain().extendMarkRange("link").unsetLink().run();
                         setPanel(null);
                       }}
                     >
@@ -404,17 +404,17 @@ export function RichEditor({
 
           {panel === "table" && (
             <PanelRow title="ویرایش جدول">
-              <Btn label="+ ستون" wide onClick={() => e.chain().focus().addColumnAfter().run()} />
-              <Btn label="+ ردیف" wide onClick={() => e.chain().focus().addRowAfter().run()} />
-              <Btn label="− ستون" wide onClick={() => e.chain().focus().deleteColumn().run()} />
-              <Btn label="− ردیف" wide onClick={() => e.chain().focus().deleteRow().run()} />
-              <Btn label="ردیف عنوان" wide onClick={() => e.chain().focus().toggleHeaderRow().run()} />
+              <Btn label="+ ستون" wide onClick={() => e.chain().addColumnAfter().run()} />
+              <Btn label="+ ردیف" wide onClick={() => e.chain().addRowAfter().run()} />
+              <Btn label="− ستون" wide onClick={() => e.chain().deleteColumn().run()} />
+              <Btn label="− ردیف" wide onClick={() => e.chain().deleteRow().run()} />
+              <Btn label="ردیف عنوان" wide onClick={() => e.chain().toggleHeaderRow().run()} />
               <Btn
                 icon="trash"
                 label="حذف جدول"
                 wide
                 onClick={() => {
-                  e.chain().focus().deleteTable().run();
+                  e.chain().deleteTable().run();
                   setPanel(null);
                 }}
               />
@@ -426,33 +426,33 @@ export function RichEditor({
       {/* main toolbar */}
       <div
         className={cn(
-          "bg-bg2 border-line no-scrollbar flex items-center gap-1.5 overflow-x-auto border-t px-2.5 py-2",
+          "rte-toolbar bg-bg2 border-line no-scrollbar flex shrink-0 items-center gap-1.5 overflow-x-auto border-t px-2.5 py-2",
           toolbarOffset && "pb-3"
         )}
         dir="rtl"
         onPointerDown={(ev) => { if ((ev.target as HTMLElement).closest("button")) ev.preventDefault(); }}
       >
-        <Btn icon="undo" disabled={!e.can().undo()} onClick={() => e.chain().focus().undo().run()} />
-        <Btn icon="redo" disabled={!e.can().redo()} onClick={() => e.chain().focus().redo().run()} />
+        <Btn icon="undo" disabled={!e.can().undo()} onClick={() => e.chain().undo().run()} />
+        <Btn icon="redo" disabled={!e.can().redo()} onClick={() => e.chain().redo().run()} />
         <Sep />
-        <Btn icon="bold" active={e.isActive("bold")} onClick={() => e.chain().focus().toggleBold().run()} />
-        <Btn icon="italic" active={e.isActive("italic")} onClick={() => e.chain().focus().toggleItalic().run()} />
-        <Btn icon="underline" active={e.isActive("underline")} onClick={() => e.chain().focus().toggleUnderline().run()} />
-        <Btn icon="strike" active={e.isActive("strike")} onClick={() => e.chain().focus().toggleStrike().run()} />
+        <Btn icon="bold" active={e.isActive("bold")} onClick={() => e.chain().toggleBold().run()} />
+        <Btn icon="italic" active={e.isActive("italic")} onClick={() => e.chain().toggleItalic().run()} />
+        <Btn icon="underline" active={e.isActive("underline")} onClick={() => e.chain().toggleUnderline().run()} />
+        <Btn icon="strike" active={e.isActive("strike")} onClick={() => e.chain().toggleStrike().run()} />
         <Btn icon="type" label="" active={panel === "text"} onClick={() => toggle("text")} />
         <Btn icon="heading" active={panel === "para" || e.isActive("heading")} onClick={() => toggle("para")} />
         <Sep />
-        <Btn icon="listCheck" active={e.isActive("taskList")} onClick={() => e.chain().focus().toggleTaskList().run()} />
-        <Btn icon="list" active={e.isActive("bulletList")} onClick={() => e.chain().focus().toggleBulletList().run()} />
-        <Btn icon="listOrdered" active={e.isActive("orderedList")} onClick={() => e.chain().focus().toggleOrderedList().run()} />
-        <Btn icon="quote" active={e.isActive("blockquote")} onClick={() => e.chain().focus().toggleBlockquote().run()} />
+        <Btn icon="listCheck" active={e.isActive("taskList")} onClick={() => e.chain().toggleTaskList().run()} />
+        <Btn icon="list" active={e.isActive("bulletList")} onClick={() => e.chain().toggleBulletList().run()} />
+        <Btn icon="listOrdered" active={e.isActive("orderedList")} onClick={() => e.chain().toggleOrderedList().run()} />
+        <Btn icon="quote" active={e.isActive("blockquote")} onClick={() => e.chain().toggleBlockquote().run()} />
         <Sep />
-        <Btn icon="code" active={e.isActive("code")} onClick={() => e.chain().focus().toggleCode().run()} />
+        <Btn icon="code" active={e.isActive("code")} onClick={() => e.chain().toggleCode().run()} />
         <Btn
           label="{ }"
           active={e.isActive("codeBlock") || panel === "code"}
           onClick={() => {
-            if (!e.isActive("codeBlock")) e.chain().focus().toggleCodeBlock().run();
+            if (!e.isActive("codeBlock")) e.chain().toggleCodeBlock().run();
             toggle("code");
           }}
         />

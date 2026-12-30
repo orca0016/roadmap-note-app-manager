@@ -20,6 +20,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { ColorDots, Segmented, Sheet, confirmDialog, toast } from "@/components/ui/kit";
 import { useNav } from "@/lib/nav";
+import { boardProgress, childBoardFor } from "@/lib/boardProgress";
+import { NodeActions } from "./NodeActions";
 import { autoLayout } from "@/lib/layout";
 import { useApp } from "@/lib/store";
 import { PALETTE, STATUS_META, type Board, type FlowEdge, type NodeShape, type NodeStatus, type StepData, type StepNode } from "@/lib/types";
@@ -36,6 +38,8 @@ const cleanNode = (n: StepNode): StepNode => {
   const { id, type, position, data } = n;
   const d = { ...data };
   delete d.hasReminder;
+  delete d.childBoardId;
+  delete d.childProgress;
   return { id, type, position, data: d };
 };
 const cleanEdge = (e: FlowEdge): FlowEdge => {
@@ -56,6 +60,8 @@ type Snap = { nodes: StepNode[]; edges: FlowEdge[] };
 function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string; onBack: () => void }) {
   const boardId = board.id;
   const live = useApp((s) => s.boards.find((b) => b.id === boardId)) ?? board;
+  const boards = useApp((s) => s.boards);
+  const addBoard = useApp((s) => s.addBoard);
   const settings = useApp((s) => s.settings);
   const setSettings = useApp((s) => s.setSettings);
   const saveBoard = useApp((s) => s.saveBoard);
@@ -66,6 +72,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
   const notes = useApp((s) => s.notes);
   const updateNote = useApp((s) => s.updateNote);
   const [moving, setMoving] = useState(false);
+  const [connecting, setConnecting] = useState(false);
   const push = useNav((s) => s.push);
   const rf = useReactFlow<StepNode, FlowEdge>();
 
@@ -150,18 +157,22 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
     () => new Set(reminders.filter((r) => r.boardId === boardId && r.nodeId && r.enabled).map((r) => r.nodeId as string)),
     [reminders, boardId]
   );
-  const displayNodes = useMemo(
-    () => nodeReminderIds.size ? nodes.map((n) => (nodeReminderIds.has(n.id) ? { ...n, data: { ...n.data, hasReminder: true } } : n)) : nodes,
-    [nodes, nodeReminderIds]
-  );
+  const children = useMemo(() => new Map(boards.filter(b => b.parentBoardId === boardId && b.parentNodeId)
+    .map(b => [b.parentNodeId!, { id: b.id, progress: boardProgress(b, boards) }])), [boards, boardId]);
+  const displayNodes = useMemo(() => !nodeReminderIds.size && !children.size ? nodes : nodes.map(n => {
+    const child = children.get(n.id);
+    return nodeReminderIds.has(n.id) || child ? { ...n, data: { ...n.data,
+      hasReminder: nodeReminderIds.has(n.id), childBoardId: child?.id, childProgress: child?.progress
+    } } : n;
+  }), [nodes, nodeReminderIds, children]);
   const selNode = nodes.find((n) => n.selected) ?? null;
   const selEdge = !selNode ? (edges.find((e) => e.selected) ?? null) : null;
   const selRef = useRef<string | null>(null);
   selRef.current = selNode?.id ?? null;
 
-  const real = nodes.filter((n) => n.data.shape !== "text");
-  const doneCount = real.filter((n) => n.data.status === "done").length;
-  const progress = real.length ? doneCount / real.length : 0;
+  const real = nodes.filter((n) => n.data.shape !== "text" || children.has(n.id));
+  const doneCount = real.filter((n) => children.has(n.id) ? children.get(n.id)?.progress === 1 : n.data.status === "done").length;
+  const progress = real.length ? real.reduce((sum, n) => sum + (children.get(n.id)?.progress ?? (n.data.status === "done" ? 1 : 0)), 0) / real.length : 0;
   const currentNode = nodes.find((n) => n.data.current) ?? null;
 
   const [edgeLabel, setEdgeLabel] = useState("");
@@ -169,6 +180,17 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
     setEdgeLabel(typeof selEdge?.label === "string" ? selEdge.label : "");
   }, [selEdge?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => setColors(false), [selNode?.id]);
+
+  const openChild = (nodeId: string, create = false) => {
+    const n = latest.current.nodes.find(x => x.id === nodeId);
+    if (!n) return;
+    let child = childBoardFor(useApp.getState().boards, boardId, nodeId);
+    if (!child && create) child = addBoard({ name: n.data.title || "رودمپ داخلی", emoji: n.data.emoji, color: n.data.color, categoryId: live.categoryId, parentBoardId: boardId, parentNodeId: nodeId });
+    if (!child) return;
+    const id = child.id;
+    setOpenId(null);
+    requestAnimationFrame(() => { persistNow(); push({ name: "board", id }); });
+  };
 
   // ------------------------------------------------------------ node actions
   const snapPos = (p: { x: number; y: number }) =>
@@ -366,6 +388,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
   );
 
   return (
+    <NodeActions.Provider value={{ openDetails: setOpenId, openChild }}>
     <div className="bg-bg fixed inset-0 z-40 flex flex-col">
       {/* top bar */}
       <div className="bg-bg2 border-line border-b px-3 pt-2.5 pb-2">
@@ -401,7 +424,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
       </div>
 
       {/* canvas */}
-      <div className={cn("board-canvas relative min-h-0 flex-1", moving && "board-moving")} dir="ltr">
+      <div className={cn("board-canvas relative min-h-0 flex-1", moving && "board-moving", connecting && "board-connecting")} dir="ltr">
         <ReactFlow<StepNode, FlowEdge>
           nodes={displayNodes}
           edges={edges}
@@ -412,6 +435,8 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
             if (c.some((x) => x.type === "remove" || x.type === "add")) schedule();
           }}
           onConnect={onConnect}
+          onConnectStart={() => setConnecting(true)}
+          onConnectEnd={() => setConnecting(false)}
           onReconnectStart={() => snapshot()}
           onReconnect={(oldEdge, c) => {
             setEdges((es) => reconnectEdge(oldEdge, c, es));
@@ -449,7 +474,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
           }}
           onMoveStart={() => setMoving(true)}
           onNodeClick={(_, n) => {
-            if (selRef.current === n.id) setOpenId(n.id);
+            if (children.has(n.id)) openChild(n.id);
           }}
           onNodeDoubleClick={(_, n) => setOpenId(n.id)}
           onMoveEnd={(_, v) => {
@@ -493,6 +518,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
                 if (settings.haptics) vibrate(20);
               }, { active: selNode.data.current })}
               {actionBtn("plus", "مرحله بعد", () => addNode("step", selNode))}
+              {actionBtn("route", children.has(selNode.id) ? "رودمپ داخلی" : "ساخت رودمپ", () => openChild(selNode.id, true))}
               {actionBtn("check", STATUS_META[selNode.data.status].label, () => cycleStatus(selNode))}
               {actionBtn("sparkles", "هایلایت", () => updateData(selNode.id, { highlight: !selNode.data.highlight }), { active: selNode.data.highlight })}
               {actionBtn("palette", "رنگ", () => setColors((v) => !v), { active: colors })}
@@ -622,6 +648,8 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
         onPatch={(p) => openId && updateData(openId, p)}
         onDelete={() => openId && deleteNode(openId)}
         onClose={() => setOpenId(null)}
+        childBoardId={openId ? children.get(openId)?.id : undefined}
+        onRoadmap={() => openId && openChild(openId, true)}
         onOpenNote={(id) => {
           persistNow();
           setOpenId(null);
@@ -753,6 +781,7 @@ function Canvas({ board, focusNode, onBack }: { board: Board; focusNode?: string
         </div>
       </Sheet>
     </div>
+    </NodeActions.Provider>
   );
 }
 

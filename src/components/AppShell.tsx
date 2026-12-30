@@ -70,6 +70,10 @@ export default function AppShell() {
     return () => clearTimeout(timer);
   }, [ready, notes, notebooks, settings.bubbleEnabled]);
 
+  useEffect(() => {
+    if (ready && isAndroid()) void FloatingBubble.setDockMode({ mode: settings.bubbleDock }).catch(() => {});
+  }, [ready, settings.bubbleDock]);
+
   // boot
   useEffect(() => {
     void useApp.getState().init();

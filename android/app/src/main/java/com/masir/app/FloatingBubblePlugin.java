@@ -105,6 +105,15 @@ public class FloatingBubblePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void setDockMode(PluginCall call) {
+        String mode = call.getString("mode", "half");
+        getContext().getSharedPreferences(BubbleService.PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean("fullDock", "full".equals(mode)).apply();
+        BubbleService.refreshDock();
+        call.resolve();
+    }
+
+    @PluginMethod
     public void stop(PluginCall call) {
         Context ctx = getContext();
         ctx.stopService(new Intent(ctx, BubbleService.class));

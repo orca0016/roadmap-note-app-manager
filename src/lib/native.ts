@@ -5,6 +5,7 @@ interface FloatingBubblePlugin {
   requestPermission(): Promise<void>;
   start(): Promise<void>;
   stop(): Promise<void>;
+  setDockMode(o: { mode: "half" | "full" }): Promise<void>;
   isRunning(): Promise<{ running: boolean; dismissed: boolean }>;
   syncSnapshot(o: { notes: unknown[]; ids: string[]; books: unknown[] }): Promise<void>;
   pendingEdits(): Promise<{ entries: { opId: string; id: string; title: string; html: string; notebookId: string; baseUpdatedAt: number; ts: number }[] }>;

@@ -140,10 +140,20 @@ export const useApp = create<AppState>((set, get) => ({
     linked.forEach((n) => void dbPut("notes", { ...n, boardId: null, nodeId: null }));
   },
   duplicateBoard: (id) => {
-    const b = get().boards.find((x) => x.id === id);
-    if (!b) return;
-    const copy = JSON.parse(JSON.stringify(b)) as Board;
-    get().addBoard({ ...copy, id: uid(), name: `${b.name} (کپی)`, createdAt: Date.now() });
+    const source = get().boards;
+    const root = source.find(b => b.id === id);
+    if (!root) return;
+    const copyTree = (board: Board, parentBoardId: string | null, parentNodeId: string | null, seen: Set<string>) => {
+      if (seen.has(board.id)) return;
+      const path = new Set(seen); path.add(board.id);
+      const copy = JSON.parse(JSON.stringify(board)) as Board;
+      const newId = uid();
+      get().addBoard({ ...copy, id: newId, parentBoardId, parentNodeId,
+        name: parentBoardId ? board.name : `${board.name} (کپی)`, createdAt: Date.now(), updatedAt: Date.now() });
+      source.filter(b => b.parentBoardId === board.id && b.parentNodeId && board.nodes.some(n => n.id === b.parentNodeId))
+        .forEach(b => copyTree(b, newId, b.parentNodeId ?? null, path));
+    };
+    copyTree(root, null, null, new Set());
   },
 
   // ---------- categories

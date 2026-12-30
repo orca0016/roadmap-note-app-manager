@@ -14,6 +14,12 @@ export function useVisualViewport() {
         root.style.setProperty("--visible-top", (viewport?.offsetTop ?? 0) + "px");
       });
     };
+    const nativeIme = (event: Event) => {
+      const height = (event as CustomEvent<number>).detail;
+      if (height > 0) root.style.setProperty("--native-visible-height", height + "px");
+      else root.style.removeProperty("--native-visible-height");
+    };
+    window.addEventListener("masir-ime", nativeIme);
     update();
     viewport?.addEventListener("resize", update);
     viewport?.addEventListener("scroll", update);
@@ -23,6 +29,8 @@ export function useVisualViewport() {
       viewport?.removeEventListener("resize", update);
       viewport?.removeEventListener("scroll", update);
       window.removeEventListener("resize", update);
+      window.removeEventListener("masir-ime", nativeIme);
+      root.style.removeProperty("--native-visible-height");
       root.style.removeProperty("--visible-height");
       root.style.removeProperty("--visible-top");
     };

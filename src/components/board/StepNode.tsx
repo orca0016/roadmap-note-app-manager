@@ -1,22 +1,24 @@
 "use client";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
-import { memo } from "react";
+import { memo, useContext } from "react";
+import { NodeActions } from "./NodeActions";
 import { Icon } from "@/components/ui/Icon";
 import { STATUS_META, type StepNode as StepNodeT } from "@/lib/types";
 import { checklistProgress, cn, faNum, isHtmlEmpty } from "@/lib/utils";
 
-function Handles() {
+function Handles({ selected }: { selected?: boolean }) {
   return (
     <>
-      <Handle id="t" type="source" position={Position.Top} className="step-handle" />
-      <Handle id="r" type="source" position={Position.Right} className="step-handle" />
-      <Handle id="b" type="source" position={Position.Bottom} className="step-handle" />
-      <Handle id="l" type="source" position={Position.Left} className="step-handle" />
+      <Handle isConnectableStart={!!selected} id="t" type="source" position={Position.Top} className="step-handle" />
+      <Handle isConnectableStart={!!selected} id="r" type="source" position={Position.Right} className="step-handle" />
+      <Handle isConnectableStart={!!selected} id="b" type="source" position={Position.Bottom} className="step-handle" />
+      <Handle isConnectableStart={!!selected} id="l" type="source" position={Position.Left} className="step-handle" />
     </>
   );
 }
 
-function StepNodeView({ data, selected }: NodeProps<StepNodeT>) {
+function StepNodeView({ id, data, selected }: NodeProps<StepNodeT>) {
+  const actions = useContext(NodeActions);
   const d = data;
   const st = STATUS_META[d.status];
   const prog = checklistProgress(d.content);
@@ -37,6 +39,16 @@ function StepNodeView({ data, selected }: NodeProps<StepNodeT>) {
     </div>
   ) : null;
 
+  const child = d.childBoardId ? (
+    <div className="child-board-badge nodrag nopan" dir="rtl">
+      <button className="child-board-open" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); actions.openChild(id); }} aria-label="باز کردن رودمپ داخلی">
+        <Icon name="route" size={14} /> <span>رودمپ</span> <b>{faNum(Math.round((d.childProgress ?? 0) * 100))}٪</b>
+        <span className="child-progress"><span style={{ width: `${(d.childProgress ?? 0) * 100}%` }} /></span>
+      </button>
+      <button className="child-board-edit" aria-label="ویرایش کارت" onPointerDown={e => e.stopPropagation()} onClick={e => { e.stopPropagation(); actions.openDetails(id); }}><Icon name="edit" size={13} /></button>
+    </div>
+  ) : null;
+
   if (d.shape === "decision") {
     return (
       <div className={cls} style={style} dir="rtl">
@@ -53,7 +65,8 @@ function StepNodeView({ data, selected }: NodeProps<StepNodeT>) {
         <div className="relative z-[1] max-w-[130px] px-2 text-center text-[13px] leading-5 font-extrabold" dir="auto">
           {d.emoji} {d.title}
         </div>
-        <Handles />
+        {child}
+        <Handles selected={selected} />
       </div>
     );
   }
@@ -67,7 +80,8 @@ function StepNodeView({ data, selected }: NodeProps<StepNodeT>) {
           <span>{d.title}</span>
           {d.status === "done" && <Icon name="check" size={16} stroke={3} />}
         </div>
-        <Handles />
+        {child}
+        <Handles selected={selected} />
       </div>
     );
   }
@@ -79,7 +93,8 @@ function StepNodeView({ data, selected }: NodeProps<StepNodeT>) {
         <div className="text-[14px] leading-6 font-bold" dir="auto" style={{ color: d.color }}>
           {d.emoji} {d.title}
         </div>
-        <Handles />
+        {child}
+        <Handles selected={selected} />
       </div>
     );
   }
@@ -125,7 +140,8 @@ function StepNodeView({ data, selected }: NodeProps<StepNodeT>) {
           {d.hasReminder && <Icon name="bell" size={13} style={{ color: "#f59e0b" }} />}
         </div>
       )}
-      <Handles />
+      {child}
+      <Handles selected={selected} />
     </div>
   );
 }
