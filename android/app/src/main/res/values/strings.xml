@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">مسیر</string>
+    <string name="title_activity_main">مسیر</string>
+    <string name="package_name">com.masir.app</string>
+    <string name="custom_url_scheme">com.masir.app</string>
+</resources>
